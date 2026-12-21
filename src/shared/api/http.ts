@@ -31,6 +31,7 @@ async function errorOf(response: Response) {
 }
 
 async function refreshOnce(retried = false): Promise<AuthSession | null> {
+  const tokenBefore = sessionStorage.getItem(TOKEN_KEY)
   const response = await fetch('/api/v1/users/refresh', { method: 'POST', credentials: 'same-origin', cache: 'no-store' })
   if (response.ok) {
     const session = await response.json() as AuthSession
@@ -43,7 +44,8 @@ async function refreshOnce(retried = false): Promise<AuthSession | null> {
     await new Promise(resolve => setTimeout(resolve, ROTATED_RETRY_DELAY_MS))
     return refreshOnce(true)
   }
-  clearToken()
+  // 기다리는 동안 로그인으로 새 토큰을 받았다면 지우지 않는다.
+  if (sessionStorage.getItem(TOKEN_KEY) === tokenBefore) clearToken()
   return null
 }
 

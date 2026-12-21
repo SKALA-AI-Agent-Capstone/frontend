@@ -107,6 +107,7 @@ const router = createRouter({
 // 이 시간만 기다리고 비로그인으로 보아 랜딩을 보여 준다.
 const RESTORE_WAIT_MS = 3000
 const AUTH_FORMS = new Set([ROUTE_NAMES.LOGIN, ROUTE_NAMES.SIGNUP])
+// 공개 화면은 세션 확인을 기다리지 않으므로, 확인이 끝나 로그인 상태로 밝혀지면 이 화면에서 떠나보낸다.
 let restoring = null
 let restoreDone = false
 let sentAwayBeforeRestore = false
@@ -114,12 +115,13 @@ let sentAwayBeforeRestore = false
 function restoreSession(session) {
   if (!restoring) {
     restoring = session.restore().finally(() => { restoreDone = true })
-    // 기다리다 랜딩으로 보낸 뒤 로그인 상태로 밝혀지면 원래 가려던 화면으로 돌려보낸다.
+    // 기다리다 랜딩으로 보냈거나 로그인, 가입 화면에 있는데 로그인 상태로 밝혀지면 가려던 화면으로 보낸다.
     restoring
       .then(() => router.isReady())
       .then(() => {
         const current = router.currentRoute.value
-        if (sentAwayBeforeRestore && session.isAuthenticated && current.name === ROUTE_NAMES.LANDING) {
+        const leave = AUTH_FORMS.has(current.name) || (sentAwayBeforeRestore && current.name === ROUTE_NAMES.LANDING)
+        if (session.isAuthenticated && leave) {
           return router.replace(safeRedirect(current.query.redirect))
         }
       })
@@ -134,13 +136,12 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 router.beforeEach(async (to) => {
   const session = useSessionStore()
   const pending = restoreSession(session)
-  if (!to.meta.public) {
+  // 공개 화면(랜딩, 로그인, 가입, 약관)은 세션 확인을 기다리지 않고 바로 보여 준다.
+  // 백엔드가 응답하지 않아도 로그인 화면은 열려야 한다. 이미 로그인했으면 기다릴 것이 없다.
+  if (!to.meta.public && !session.isAuthenticated) {
     // 이 탭에 토큰이 남아 있으면 로그인했던 사용자이므로 끝까지 기다린다.
     await (sessionStorage.getItem(TOKEN_KEY) ? pending : Promise.race([pending, delay(RESTORE_WAIT_MS)]))
-  } else if (AUTH_FORMS.has(to.name)) {
-    await pending
   }
-  // 랜딩과 약관은 세션 확인을 기다리지 않고 바로 보여 준다.
   // 목록은 화면을 먼저 보여 주고 뒤에서 받는다. 처음 여는 화면이 목록 속 검토를 바로 써야 할 때만
   // (새 버전 신청, 상세, 리포트) 첫 목록을 기다린다.
   if (session.isAuthenticated) {
