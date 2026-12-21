@@ -6,6 +6,8 @@ import { NAV_KEYS, ROUTE_NAMES } from '@/shared/constants/routes'
 import { useReviewsStore } from '@/shared/stores/reviews'
 import { SITE } from '@/shared/constants/site'
 import { useSessionStore } from '@/shared/stores/session'
+import { TOKEN_KEY } from '@/shared/api/http'
+import { safeRedirect } from '@/shared/utils/redirect'
 
 const routes = [
   {
@@ -101,10 +103,44 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 }),
 })
 
+// Render 백엔드가 잠에서 깨는 동안 refresh가 수십 초 걸릴 수 있다. 이 탭에 토큰이 없는 방문자는
+// 이 시간만 기다리고 비로그인으로 보아 랜딩을 보여 준다.
+const RESTORE_WAIT_MS = 3000
+const AUTH_FORMS = new Set([ROUTE_NAMES.LOGIN, ROUTE_NAMES.SIGNUP])
+let restoring = null
+let restoreDone = false
+let sentAwayBeforeRestore = false
+
+function restoreSession(session) {
+  if (!restoring) {
+    restoring = session.restore().finally(() => { restoreDone = true })
+    // 기다리다 랜딩으로 보낸 뒤 로그인 상태로 밝혀지면 원래 가려던 화면으로 돌려보낸다.
+    restoring
+      .then(() => router.isReady())
+      .then(() => {
+        const current = router.currentRoute.value
+        if (sentAwayBeforeRestore && session.isAuthenticated && current.name === ROUTE_NAMES.LANDING) {
+          return router.replace(safeRedirect(current.query.redirect))
+        }
+      })
+      .catch(() => { /* 복원 실패는 가드에서 비로그인으로 처리한다 */ })
+  }
+  return restoring
+}
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
 // NFR-9: 로그인 필수 + 역할 권한 가드
 router.beforeEach(async (to) => {
   const session = useSessionStore()
-  await session.restore()
+  const pending = restoreSession(session)
+  if (!to.meta.public) {
+    // 이 탭에 토큰이 남아 있으면 로그인했던 사용자이므로 끝까지 기다린다.
+    await (sessionStorage.getItem(TOKEN_KEY) ? pending : Promise.race([pending, delay(RESTORE_WAIT_MS)]))
+  } else if (AUTH_FORMS.has(to.name)) {
+    await pending
+  }
+  // 랜딩과 약관은 세션 확인을 기다리지 않고 바로 보여 준다.
   // 목록은 화면을 먼저 보여 주고 뒤에서 받는다. 처음 여는 화면이 목록 속 검토를 바로 써야 할 때만
   // (새 버전 신청, 상세, 리포트) 첫 목록을 기다린다.
   if (session.isAuthenticated) {
@@ -113,9 +149,9 @@ router.beforeEach(async (to) => {
     if (to.meta.needsReviews && !reviews.loaded) await loading
   }
   if (!to.meta.public && !session.isAuthenticated) {
-    // 첫 화면으로 들어온 비로그인 방문자에게는 서비스 소개를 먼저 보여 준다.
-    if (to.name === ROUTE_NAMES.DASHBOARD) return { name: ROUTE_NAMES.LANDING }
-    return { name: ROUTE_NAMES.LOGIN, query: { redirect: to.fullPath } }
+    if (!restoreDone) sentAwayBeforeRestore = true
+    // 로그인하지 않은 방문자는 어느 화면으로 들어오든 서비스 소개부터 본다. 로그인 뒤 돌아갈 곳만 남긴다.
+    return { name: ROUTE_NAMES.LANDING, query: to.name === ROUTE_NAMES.DASHBOARD ? {} : { redirect: to.fullPath } }
   }
   if ((to.name === ROUTE_NAMES.LOGIN || to.name === ROUTE_NAMES.SIGNUP) && session.isAuthenticated) {
     return { name: ROUTE_NAMES.DASHBOARD }

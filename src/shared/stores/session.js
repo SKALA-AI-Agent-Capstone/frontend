@@ -7,7 +7,8 @@ export const useSessionStore = defineStore('session', () => {
   const user = ref(null)
   const tenant = ref(null)
   const isAuthenticated = computed(() => Boolean(user.value))
-  let restored = false
+  // 진행 중인 복원을 함께 기다리도록 첫 호출의 Promise를 그대로 돌려준다.
+  let restoring = null
   function accept(data) {
     if (data.accessToken) sessionStorage.setItem(TOKEN_KEY, data.accessToken)
     user.value = { ...data.user, role: data.user.role === 'author' ? 'writer' : data.user.role }
@@ -22,9 +23,11 @@ export const useSessionStore = defineStore('session', () => {
       window.location.assign(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`)
     }
   })
-  async function restore() {
-    if (restored) return
-    restored = true
+  function restore() {
+    restoring ??= restoreOnce()
+    return restoring
+  }
+  async function restoreOnce() {
     // 새 탭과 새로고침에는 sessionStorage 토큰이 없을 수 있으므로 Refresh 쿠키로 먼저 이어 간다.
     try {
       const session = await refreshSession()
