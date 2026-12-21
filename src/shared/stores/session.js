@@ -32,10 +32,11 @@ export const useSessionStore = defineStore('session', () => {
     try {
       const session = await refreshSession()
       if (session) accept(session)
-      else clear()
+      // 확인을 기다리는 동안 로그인, 가입했다면 그 세션을 지우지 않는다.
+      else if (!user.value) clear()
     } catch {
       // 서버 오류로 재발급을 확인하지 못하면 남은 Access Token으로 시도한다.
-      if (!sessionStorage.getItem(TOKEN_KEY)) return
+      if (user.value || !sessionStorage.getItem(TOKEN_KEY)) return
       try { accept(await request('/users/me')) }
       catch { clear() }
     }
