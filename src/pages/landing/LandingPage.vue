@@ -4,7 +4,7 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ROUTE_NAMES } from '@/shared/constants/routes'
 import { FOOTER, SITE, brandAsset } from '@/shared/constants/site'
 import {
@@ -18,6 +18,9 @@ import { t } from '@/shared/i18n'
 import LanguageMenu from '@/shared/components/layout/header/LanguageMenu.vue'
 
 const router = useRouter()
+const route = useRoute()
+// 로그인이 필요한 화면에서 넘어왔다면 로그인, 가입 뒤 그 화면으로 돌아가도록 주소를 넘긴다.
+const authQuery = computed(() => (typeof route.query.redirect === 'string' ? { redirect: route.query.redirect } : {}))
 const root = ref<HTMLElement | null>(null)
 const { ready } = useReveal(root)
 const anatomy = ['lesquendieu', 'elida', 'lundborg', 'klarybella']
@@ -73,11 +76,11 @@ const startLabel = computed(() => t(startMode.value === 'new' ? 'landing.cta.sta
 
 function start() {
   if (startMode.value === 'existing') {
-    router.push({ name: ROUTE_NAMES.LOGIN })
+    router.push({ name: ROUTE_NAMES.LOGIN, query: authQuery.value })
     return
   }
   // 기업명은 주소에 남기지 않고 history state로 넘긴다.
-  router.push({ name: ROUTE_NAMES.SIGNUP, state: { tenantName: tenantName.value.trim() } })
+  router.push({ name: ROUTE_NAMES.SIGNUP, query: authQuery.value, state: { tenantName: tenantName.value.trim() } })
 }
 </script>
 
@@ -99,12 +102,12 @@ function start() {
             {{ $t('landing.hero.lead1') }}<br class="br-wide" /> {{ $t('landing.hero.lead2') }}
           </p>
           <div class="hero__actions fade-up">
-            <RouterLink :to="{ name: ROUTE_NAMES.SIGNUP }" class="btn btn--accent">{{ $t('landing.hero.cta') }}</RouterLink>
+            <RouterLink :to="{ name: ROUTE_NAMES.SIGNUP, query: authQuery }" class="btn btn--accent">{{ $t('landing.hero.cta') }}</RouterLink>
           </div>
         </div>
       </div>
       <div class="hero__stage">
-        <div class="hero__top"><LanguageMenu class="hero__lang" /><RouterLink :to="{ name: ROUTE_NAMES.LOGIN }" class="hero__login">{{ $t('landing.login') }}</RouterLink></div>
+        <div class="hero__top"><LanguageMenu class="hero__lang" /><RouterLink :to="{ name: ROUTE_NAMES.LOGIN, query: authQuery }" class="hero__login">{{ $t('landing.login') }}</RouterLink></div>
         <!-- 로그인 화면 왼쪽과 같은 마스코트. 남색 위에서 묻히지 않게 흰 테두리 그림을 쓴다 -->
         <img :src="brandAsset('vero-body-outline.webp')" alt="" width="560" height="623" class="hero__mascot fade-up" />
       </div>
@@ -300,8 +303,8 @@ function start() {
     <footer class="foot page-frame">
       <p class="foot__what">{{ SITE.serviceName }}</p>
       <nav class="foot__links" :aria-label="$t('landing.foot.label')">
-        <RouterLink :to="{ name: ROUTE_NAMES.LOGIN }">{{ $t('landing.login') }}</RouterLink>
-        <RouterLink :to="{ name: ROUTE_NAMES.SIGNUP }">{{ $t('landing.foot.signup') }}</RouterLink>
+        <RouterLink :to="{ name: ROUTE_NAMES.LOGIN, query: authQuery }">{{ $t('landing.login') }}</RouterLink>
+        <RouterLink :to="{ name: ROUTE_NAMES.SIGNUP, query: authQuery }">{{ $t('landing.foot.signup') }}</RouterLink>
         <details class="foot__credits">
           <summary>{{ $t('landing.foot.credits') }}</summary>
           <ul>
