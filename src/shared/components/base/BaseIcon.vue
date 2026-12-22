@@ -22,6 +22,10 @@ defineProps({
   font-style: normal;
   line-height: 1;
   display: inline-block;
+  /* 아이콘 글꼴이 오기 전에는 이름이 글자 폭 그대로 자리를 차지해 헤더와 본문이 밀린다. 처음부터 글자 크기만큼만 쓴다 */
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
   flex-shrink: 0;
   vertical-align: middle;
   white-space: nowrap;
